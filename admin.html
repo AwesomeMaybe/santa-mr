@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="ru">
+<head>
+
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тайный Санта by MR · админка</title>
+<link rel="stylesheet" href="theme.css">
+<script src="lib.js"></script>
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  textarea{font-family:inherit;font-size:17px;color:var(--ink);background:var(--snow);border:0;border-radius:6px;padding:9px 12px;width:100%;
+    box-shadow:0 0 0 3px var(--ink),inset 3px 3px 0 #c9d2ea;resize:vertical}
+  .stack>*+*{margin-top:14px}
+  .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+  .chat{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:10px;background:rgba(13,11,46,.45);border-radius:8px;box-shadow:inset 0 0 0 2px var(--ink)}
+  .bubble{max-width:82%;padding:8px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word;box-shadow:0 0 0 2px var(--ink)}
+  .bubble.theirs{align-self:flex-start;background:#2f45b8}
+  .bubble.mine{align-self:flex-end;background:var(--gold);color:var(--ink)}
+  .bubble small{display:block;font-size:12px;opacity:.7;margin-top:2px}
+  .chat-empty{color:var(--muted);font-size:15px;text-align:center;padding:16px}
+  .send-row{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:10px;align-items:end}
+  .hero-img{display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:6px;box-shadow:0 0 0 3px var(--ink)}
+  .pill{display:inline-block;font-size:14px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--ink);color:var(--gold)}
+  .pill.ok{color:var(--ok)}
+  .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;padding:10px 18px;border-radius:8px;font-weight:700;
+    background:var(--ink);color:#fff;box-shadow:0 0 0 3px var(--gold);max-width:92vw}
+  .toast.err{box-shadow:0 0 0 3px var(--red)}
+  .honey{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+  .big-elf{width:72px;height:78px;image-rendering:pixelated;background:linear-gradient(180deg,#6a4fae,#3a2d8c);border-radius:8px;box-shadow:0 0 0 3px var(--ink)}
+  .hello{display:flex;gap:16px;align-items:center}
+  .loading{text-align:center;color:var(--muted);padding:30px}
+  .scene-tip{position:fixed;right:16px;bottom:16px;z-index:5;font-size:14px;padding:4px 10px;border-radius:6px;background:rgba(13,11,46,.7);color:var(--muted);transition:opacity .6s;pointer-events:none}
+  .scene-tip.gone{opacity:0}
+  .win{cursor:auto} .win *{cursor:inherit} .win button,.win a,.win summary,.win select{cursor:pointer} .win input,.win textarea{cursor:text}
+</style>
+<script>
+  // Shared helpers for all pages (no secrets here).
+  const $ = s => document.querySelector(s);
+  // On GitHub Pages (window.SANTA_API set) — anonymous JSON API, no Google cookies; inside Apps Script — google.script.run.
+  const call = (fn, ...args) => window.SANTA_API
+    ? fetch(window.SANTA_API, { method: "POST", credentials: "omit", redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn, args }) })
+        .then(r => r.json(), () => { throw new Error("Нет связи с сервером. Проверь интернет и обнови страницу."); })
+        .then(r => { if (!r || !r.ok) throw new Error((r && r.error) || "Ошибка сервера"); return r.result; })
+    : new Promise((ok, fail) =>
+        google.script.run.withSuccessHandler(ok)
+          .withFailureHandler(e => fail(new Error((e && e.message) || "Ошибка связи с сервером")))[fn](...args));
+  function toast(msg, isErr) {
+    const t = document.createElement("div");
+    t.className = "toast" + (isErr ? " err" : ""); t.setAttribute("role", isErr ? "alert" : "status"); t.textContent = msg;
+    document.body.append(t); setTimeout(() => t.remove(), isErr ? 6000 : 3000);
+  }
+  async function busy(btn, fn) {
+    const label = btn.textContent; btn.disabled = true; btn.textContent = "…";
+    try { return await fn(); } catch (e) { toast(e.message, true); throw e; }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+  let SCENE = null;
+  function startScene() {
+    const cv = $("#scene");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    SCENE = createPanorama(cv, { animate: !still });
+    if (still) return SCENE;
+    // Snowballs: click anywhere that is not a window/control — the world is behind the page.
+    const INTERACTIVE = "button, a, input, textarea, select, label, summary, details, .win, .toast, iframe, canvas:not(.scene)";
+    document.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || e.target.closest(INTERACTIVE)) return;
+      const p = SCENE.toLogical(e.clientX, e.clientY); throwSnowball(SCENE, p.x, p.y); blip(220, 0.05);
+    });
+    document.documentElement.style.cursor = "crosshair";
+    onKonami(() => { fireworksMR(SCENE); window.scrollTo({ top: 0, behavior: "smooth" }); for (let i = 0; i < 6; i++) setTimeout(() => blip(500 + i * 120, 0.08), i * 90); });
+    const tip = document.createElement("div"); tip.className = "scene-tip"; tip.textContent = "кликни мимо окошек — кинь снежок ❄";
+    document.body.append(tip); setTimeout(() => tip.classList.add("gone"), 6000);
+    return SCENE;
+  }
+  // 8-bit "blip" (WebAudio square wave). Muted via localStorage "santa-mute".
+  let AC = null;
+  function blip(freq = 660, dur = 0.03) {
+    if (localStorage.getItem("santa-mute") === "1") return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = "square"; o.frequency.value = freq; g.gain.value = 0.025;
+      o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+    } catch (e) { /* audio unavailable */ }
+  }
+  /** Types text letter by letter into el (RPG style). Resolves when done. */
+  function typeText(el, text, speed = 32) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = text; return Promise.resolve(); }
+    return new Promise(res => {
+      let i = 0; el.textContent = "";
+      const step = () => { el.textContent = text.slice(0, ++i); if (i % 2 && text[i - 1] !== " ") blip(520 + (i % 5) * 40, 0.02); i < text.length ? setTimeout(step, speed) : res(); };
+      step();
+    });
+  }
+  function renderChat(box, msgs, emptyText) {
+    box.innerHTML = "";
+    if (!msgs.length) { const e = document.createElement("div"); e.className = "chat-empty"; e.textContent = emptyText; box.append(e); return; }
+    for (const m of msgs) {
+      const b = document.createElement("div"); b.className = "bubble " + (m.mine ? "mine" : "theirs");
+      b.textContent = m.text;
+      const s = document.createElement("small"); s.textContent = (m.mine ? "ты · " : "") + m.ts; b.append(s);
+      box.append(b);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  function bigElf(name) {
+    const c = document.createElement("canvas"); c.width = ELF_W + 4; c.height = ELF_H + 2; c.className = "big-elf"; c.setAttribute("aria-hidden", "true");
+    drawElf(c.getContext("2d"), name, 2, 1); return c;
+  }
+</script>
+
+<style>
+  nav.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 20px}
+  nav.steps button{font-family:inherit;font-weight:700;font-size:17px;text-align:left;cursor:pointer;color:var(--muted);
+    padding:10px 14px;min-height:56px;border:3px solid var(--line-soft);border-radius:8px;background:linear-gradient(180deg,#24348f,#141b5a);box-shadow:0 0 0 3px var(--ink)}
+  nav.steps button b{color:var(--gold);margin-right:8px}
+  nav.steps button[aria-current="step"]{color:var(--ink);background:linear-gradient(180deg,#ffe88a,var(--gold));border-color:#fff}
+  nav.steps button[aria-current="step"] b{color:var(--red-d)}
+  .row{display:grid;grid-template-columns:1.1fr 1.4fr 1.6fr auto;gap:16px;align-items:end;margin-bottom:8px}
+  .settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+  table.people{width:100%;border-collapse:collapse;margin-top:12px}
+  table.people th{text-align:left;color:var(--gold);font-size:15px;padding:8px}
+  table.people td{padding:8px;border-top:2px dashed rgba(201,212,245,.35);vertical-align:middle;font-size:16px}
+  .who{display:flex;gap:12px;align-items:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:20px;margin-top:16px}
+  .group{min-height:150px;margin:0}
+  .group.drop{outline:4px dashed var(--gold);outline-offset:4px}
+  .group header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+  .group header input{font-weight:700;min-height:38px;padding:4px 8px}
+  .chip{display:flex;align-items:center;gap:10px;padding:6px 8px;margin:8px 0;cursor:grab;border-radius:8px;background:rgba(13,11,46,.45);box-shadow:0 0 0 2px var(--ink)}
+  .chip canvas.ava{width:30px;height:33px}
+  .chip span{flex:1}
+  .chip select{width:auto;font-size:15px;min-height:34px;padding:2px 6px}
+  .badge{white-space:nowrap;font-size:14px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--ink)}
+  .badge.warn{color:var(--gold)}
+  .pair{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;padding:6px 0;border-top:2px dashed rgba(201,212,245,.3)}
+  .pair .arrow{color:var(--gold);font-weight:700}
+  .pair.bad select{box-shadow:0 0 0 3px var(--red)}
+  .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .issues{margin:10px 0 0;padding-left:20px;color:var(--bad)}
+  .mail-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:end}
+  iframe{display:block;width:100%;max-width:640px;margin:16px auto 0;border:0;height:1200px;background:var(--deep);border-radius:8px}
+  ul.results{list-style:none;padding:0;margin:12px 0 0} ul.results li{padding:3px 0}
+  .saved{font-size:14px;color:var(--muted)}
+  @media (max-width:760px){.row{grid-template-columns:1fr}nav.steps{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header class="hero"><canvas class="scene" id="scene" aria-hidden="true"></canvas>
+  <div class="title"><h1>Тайный Санта <span class="by">by MR</span></h1><p>админка · вход через Google</p></div></header>
+<main>
+  <nav class="steps" aria-label="Шаги">
+    <button data-step="1"><b>1</b>Участники</button>
+    <button data-step="2"><b>2</b>Группы</button>
+    <button data-step="3"><b>3</b>Жеребьёвка</button>
+    <button data-step="4"><b>4</b>Рассылка</button>
+  </nav>
+  <p class="saved" id="saved" role="status"></p>
+
+  <section data-panel="1" class="win">
+    <details class="win sub" style="margin:0 0 20px">
+    <summary style="cursor:pointer;font-weight:700;color:var(--gold)">Самостоятельная регистрация (обычно не нужна)</summary>
+    <p class="hint">Участников вносишь ты сам. Регистрацию включай, только если хочешь, чтобы люди записывались сами по общей ссылке.</p>
+    <div class="settings">
+      <div><label for="reg-link">Ссылка для общего чата</label><input id="reg-link" readonly></div>
+      <div><label for="domains">Домены для регистрации</label><input id="domains" placeholder="пусто = любая почта"></div>
+    </div>
+    <div class="bar" style="margin-top:10px">
+      <button class="btn ghost small" id="copy-reg">Скопировать ссылку</button>
+      <button class="btn small" id="reg-toggle"></button>
+      <span class="hint" id="reg-state" style="margin:0"></span>
+    </div>
+    </details>
+
+    <h2 style="margin-top:28px">Событие</h2>
+    <div class="settings">
+      <div><label for="s-title">Название</label><input id="s-title" data-ev="title" maxlength="60"></div>
+      <div><label for="s-budget">Бюджет подарка</label><input id="s-budget" data-ev="budget" maxlength="150"></div>
+      <div><label for="s-date">Когда обмен</label><input id="s-date" data-ev="date" maxlength="150"></div>
+      <div><label for="s-place">Где</label><input id="s-place" data-ev="place" maxlength="150"></div>
+    </div>
+
+    <h2 style="margin-top:28px">Участники</h2>
+    <form id="add" class="row" novalidate>
+      <div><label for="p-name">Имя</label><input id="p-name" autocomplete="off" maxlength="80"></div>
+      <div><label for="p-mail">Почта</label><input id="p-mail" type="email" autocomplete="off"></div>
+      <div><label for="p-wish">Пожелание (необязательно)</label><input id="p-wish" autocomplete="off" maxlength="300"></div>
+      <button class="btn green" type="submit">+ Добавить</button>
+    </form>
+    <table class="people" aria-label="Участники">
+      <thead><tr><th>Кто</th><th>Почта</th><th>Пожелание</th><th>Статус</th><th><span class="sr">Действия</span></th></tr></thead>
+      <tbody id="people"></tbody>
+    </table>
+    <p class="hint" id="count"></p>
+    <p class="hint">Дальше: <b>Группы</b> → <b>Жеребьёвка</b> → <b>Рассылка</b>. Пожелания люди напишут сами по ссылке из письма.</p>
+  </section>
+
+  <section data-panel="2" class="win" hidden>
+    <h2>Группы</h2>
+    <div class="bar">
+      <label for="g-n" style="margin:0">Сколько групп</label>
+      <input id="g-n" type="number" min="1" max="20" value="3" style="width:90px">
+      <button class="btn" id="g-auto">Разбить случайно</button>
+      <button class="btn ghost" id="g-add">+ Пустая группа</button>
+    </div>
+    <p class="hint">Группы видишь только ты: участники о них не знают. Санта дарит только внутри своей группы. Перетащите человека или выберите группу в списке.</p>
+    <div class="grid" id="groups"></div>
+  </section>
+
+  <section data-panel="3" class="win" hidden>
+    <h2>Жеребьёвка</h2>
+    <div class="bar"><button class="btn" id="d-all">Перемешать всё</button><span id="d-status" role="status"></span></div>
+    <p class="hint">Пары по кругу внутри группы. Подопечного можно поменять вручную. У тех, кому письмо уже ушло, пара заблокирована.</p>
+    <ul class="issues" id="d-issues"></ul>
+    <div class="grid" id="draw"></div>
+  </section>
+
+  <section data-panel="4" class="win" hidden>
+    <h2>Рассылка</h2>
+    <p class="hint" id="quota"></p>
+    <div class="mail-tools">
+      <div><label for="m-who">Предпросмотр для</label><select id="m-who"></select></div>
+      <div><label for="m-test">Тестовое письмо на адрес</label><input id="m-test" type="email" placeholder="твоя почта"></div>
+      <div class="bar"><button class="btn ghost" id="m-test-send">Отправить тест</button><button class="btn green" id="m-send">Разослать</button></div>
+    </div>
+    <div class="win sub" id="m-confirm" hidden style="margin-top:16px">
+      <p style="margin:0 0 10px" id="m-confirm-text"></p>
+      <button class="btn green" id="m-yes">Да, отправить</button><button class="btn ghost" id="m-no">Отмена</button>
+    </div>
+    <ul class="results" id="m-results" aria-live="polite"></ul>
+    <iframe id="m-frame" title="Предпросмотр письма" sandbox="allow-same-origin"></iframe>
+  </section>
+</main>
+<footer class="foot">Тайный Санта <b>by MR</b> · 2027</footer>
+<script>
+  window.SANTA_API = "https://script.google.com/macros/s/AKfycbzhefGh-r8iBghGC3GmapenunqToCmoebw6iBLfMLLClrAEBLBECjSasu3y_Y3DEue1Ag/exec";
+  window.__BOOT = (() => { const q = new URLSearchParams(location.search);
+    return { a: (q.get("admin") || "").slice(0, 64), p: (q.get("p") || "").slice(0, 64), denied: false,
+      url: location.origin + location.pathname.replace(/[^/]*$/, "") }; })();
+</script>
+<script>
+(() => {
+  const A = window.__BOOT.a;
+  let S = { people: [], groups: [], pairs: {}, event: {}, regOpen: true, domains: "", quota: 0, url: "" };
+  let step = 1, nextG = 1;
+  const byId = id => S.people.find(p => p.id === id);
+  const active = () => S.people.filter(p => p.status !== "pending");
+  const EM = /^[^\s@<>"',;()\[\]\\]+@[^\s@<>"',;()\[\]\\]+\.[^\s@<>"',;()\[\]\\]+$/;
+  startScene();
+
+  // ---------- server sync ----------
+  async function reload() {
+    const st = await call("apiAdminState", A);
+    const groups = st.groups.map(g => ({ ...g, members: st.people.filter(p => p.groupId === g.id).map(p => p.id) }));
+    const pairs = Object.fromEntries(st.people.filter(p => p.kidId).map(p => [p.id, p.kidId]));
+    S = { ...st, groups, pairs };
+    nextG = groups.reduce((m, g) => Math.max(m, g.id), 0) + 1;
+    document.querySelectorAll("[data-ev]").forEach(i => { if (document.activeElement !== i) i.value = S.event[i.dataset.ev] || ""; });
+    $("#domains").value = S.domains || "";
+    render();
+    ensureArt();
+  }
+  // Notification banners are drawn here once and stored on the server (server can't draw).
+  const ART_VERSION = "v1";
+  let artBusy = false;
+  async function ensureArt() {
+    if (artBusy || S.artVersion === ART_VERSION) return;
+    artBusy = true;
+    try {
+      for (const k of BANNER_KINDS) {
+        const b64 = (await renderBanner(k)).toDataURL("image/png").split(",")[1];
+        await call("apiAdminSaveArt", A, k, b64, k === BANNER_KINDS[BANNER_KINDS.length - 1] ? ART_VERSION : "");
+      }
+      S.artVersion = ART_VERSION;
+    } catch (e) { console.warn("art upload failed", e); } finally { artBusy = false; }
+  }
+  // Images for the draw letter: same for everyone (the kid's name is revealed on the page).
+  let LETTER_IMGS = null;
+  async function letterImages() {
+    if (LETTER_IMGS) return LETTER_IMGS;
+    const b = c => c.toDataURL("image/png").split(",")[1];
+    LETTER_IMGS = { hero: b(await renderMysteryHero()), budget: b(renderIcon("gift")), date: b(renderIcon("calendar")), place: b(renderIcon("house")) };
+    return LETTER_IMGS;
+  }
+  let layoutTimer;
+  function saveLayout() {
+    clearTimeout(layoutTimer); $("#saved").textContent = "Сохраняю…";
+    layoutTimer = setTimeout(async () => {
+      try {
+        await call("apiAdminLayout", A, { groups: S.groups.map(g => ({ id: g.id, name: g.name, members: g.members })), pairs: S.pairs });
+        $("#saved").textContent = "Сохранено в таблицу";
+      } catch (e) { $("#saved").textContent = ""; toast("Не сохранилось: " + e.message, true); }
+    }, 600);
+  }
+  let setTimer;
+  function saveSettings(extra) {
+    clearTimeout(setTimer);
+    setTimer = setTimeout(() => call("apiAdminSettings", A, { event: S.event, domains: $("#domains").value, ...extra })
+      .then(() => { $("#saved").textContent = "Сохранено"; }).catch(e => toast(e.message, true)), 500);
+  }
+  const setLayout = patch => { S = { ...S, ...patch }; render(); saveLayout(); };
+
+  // ---------- render ----------
+  function render() {
+    document.querySelectorAll("nav.steps button").forEach(b => +b.dataset.step === step ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
+    document.querySelectorAll("[data-panel]").forEach(p => { p.hidden = +p.dataset.panel !== step; });
+    ({ 1: renderPeople, 2: renderGroups, 3: renderDraw, 4: renderMail })[step]();
+  }
+  const statusOf = p => p.received ? "подарок получен" : p.opened ? "открыл подарок" : p.sent ? "письмо ушло" : p.status === "pending" ? "не подтвердил почту" : "ждёт письма";
+  function whoCell(name) { const d = document.createElement("div"); d.className = "who"; d.append(avatar(name)); d.insertAdjacentHTML("beforeend", `<span>${esc(name)}</span>`); return d; }
+
+  function renderPeople() {
+    $("#reg-link").value = S.url || "";
+    $("#reg-toggle").textContent = S.regOpen ? "Закрыть регистрацию" : "Открыть регистрацию";
+    $("#reg-state").textContent = S.regOpen ? "Регистрация открыта" : "Регистрация закрыта";
+    const tb = $("#people"); tb.innerHTML = "";
+    S.people.forEach(p => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td></td><td>${esc(p.email)}</td><td>${esc(p.wish || "—")}${p.avoid ? `<br><small style="color:#ff9aa5">не дарить: ${esc(p.avoid)}</small>` : ""}</td>
+        <td><span class="pill ${p.status === "pending" ? "" : "ok"}">${statusOf(p)}</span></td>
+        <td style="white-space:nowrap"><button class="btn ghost small" data-link="${p.id}">Ссылка</button>
+          <button class="btn ghost small" data-del="${p.id}" aria-label="Удалить ${esc(p.name)}">✕</button></td>`;
+      tr.firstChild.append(whoCell(p.name)); tb.append(tr);
+    });
+    const pend = S.people.filter(p => p.status === "pending").length;
+    $("#count").textContent = `Участников: ${S.people.length}` + (pend ? `, из них не подтвердили почту: ${pend} (в жеребьёвку не попадут)` : "") + ".";
+  }
+
+  function renderGroups() {
+    const box = $("#groups"); box.innerHTML = "";
+    const grouped = new Set(S.groups.flatMap(g => g.members));
+    const free = active().filter(p => !grouped.has(p.id)).map(p => p.id);
+    const all = [...S.groups, ...(free.length ? [{ id: 0, name: "Без группы", members: free }] : [])];
+    all.forEach(g => {
+      const el = document.createElement("div"); el.className = "win sub group"; el.dataset.g = g.id;
+      const n = g.members.length;
+      const badge = g.id && n < 3 ? `<span class="badge warn">${n < 2 ? "мало людей" : "взаимно"}</span>` : `<span class="badge">${n} чел.</span>`;
+      el.innerHTML = `<header>${g.id ? `<input aria-label="Название группы" data-gname="${g.id}" value="${esc(g.name)}">` : `<h3>${g.name}</h3>`}${badge}
+        ${g.id && !n ? `<button class="btn ghost small" data-gdel="${g.id}">Убрать</button>` : ""}</header>`;
+      g.members.forEach(id => {
+        const p = byId(id); if (!p) return;
+        const c = document.createElement("div"); c.className = "chip"; c.draggable = !p.sent; c.dataset.pid = id;
+        c.append(avatar(p.name)); c.insertAdjacentHTML("beforeend", `<span>${esc(p.name)}${p.sent ? " ✉" : ""}</span>`);
+        const sel = document.createElement("select"); sel.setAttribute("aria-label", `Группа для ${p.name}`); sel.dataset.move = id; sel.disabled = p.sent;
+        sel.innerHTML = (g.id ? "" : `<option selected disabled>—</option>`) + S.groups.map(o => `<option value="${o.id}" ${o.id === g.id ? "selected" : ""}>${esc(o.name)}</option>`).join("");
+        c.append(sel); el.append(c);
+      });
+      if (g.id && !n) el.insertAdjacentHTML("beforeend", `<p class="hint">Перетащите сюда людей</p>`);
+      box.append(el);
+    });
+  }
+
+  function moveTo(pid, gid) {
+    const groups = S.groups.map(g => ({ ...g, members: g.members.filter(m => m !== pid).concat(g.id === gid ? [pid] : []) }));
+    const pairs = Object.fromEntries(Object.entries(S.pairs).filter(([s, r]) => byId(+s)?.sent));
+    setLayout({ groups, pairs });
+  }
+
+  function lockedPairs() { return Object.fromEntries(Object.entries(S.pairs).filter(([s]) => byId(+s)?.sent)); }
+  function redraw(groups) {
+    // keep pairs of people whose letters already went out; redraw only groups with nobody sent
+    const free = groups.filter(g => !g.members.some(id => byId(id)?.sent));
+    return { ...lockedPairs(), ...drawAll(free) };
+  }
+
+  function renderDraw() {
+    if (!Object.keys(S.pairs).length && S.groups.length) setLayout({ pairs: redraw(S.groups) });
+    const box = $("#draw"); box.innerHTML = "";
+    S.groups.filter(g => g.members.length).forEach(g => {
+      const locked = g.members.some(id => byId(id)?.sent);
+      const el = document.createElement("div"); el.className = "win sub group";
+      el.innerHTML = `<header><h3>${esc(g.name)}</h3>${locked ? `<span class="badge warn">письма ушли</span>` : `<button class="btn ghost small" data-reshuffle="${g.id}">Перемешать</button>`}</header>`;
+      g.members.forEach(id => {
+        const r = S.pairs[id], dup = g.members.filter(m => S.pairs[m] === r).length > 1;
+        const row = document.createElement("div"); row.className = "pair" + (r === id || dup || r == null ? " bad" : "");
+        const sel = document.createElement("select"); sel.dataset.santa = id; sel.disabled = !!byId(id).sent;
+        sel.setAttribute("aria-label", `Подопечный для ${byId(id).name}`);
+        sel.innerHTML = (r == null ? `<option selected disabled>—</option>` : "") + g.members.map(m => `<option value="${m}" ${m === r ? "selected" : ""}>${esc(byId(m).name)}</option>`).join("");
+        row.append(whoCell(byId(id).name)); row.insertAdjacentHTML("beforeend", `<span class="arrow" aria-hidden="true">▶</span>`); row.append(sel);
+        el.append(row);
+      });
+      box.append(el);
+    });
+    const pr = problems(active(), S.groups, S.pairs), wr = warnings(S.groups);
+    $("#d-status").innerHTML = pr.length ? `<span class="err">Есть проблемы: ${pr.length}</span>` : `<span class="ok">Всё сходится</span>`;
+    $("#d-issues").innerHTML = [...pr, ...wr].map(t => `<li>${esc(t)}</li>`).join("");
+  }
+
+  let previewToken = 0;
+  async function renderMail() {
+    $("#quota").textContent = `Осталось писем на сегодня (лимит Google): ${S.quota}. Уже получили письмо: ${S.people.filter(p => p.sent).length} из ${active().length}.`;
+    const inGame = active().filter(p => S.pairs[p.id]);
+    const sel = $("#m-who"), cur = +sel.value || inGame[0]?.id;
+    sel.innerHTML = inGame.map(p => `<option value="${p.id}" ${p.id === cur ? "selected" : ""}>${esc(p.name)}${p.sent ? " ✉" : ""}</option>`).join("");
+    const pr = problems(active(), S.groups, S.pairs);
+    $("#m-send").disabled = pr.length > 0 || !inGame.length;
+    $("#m-send").title = pr.length ? "Сначала исправьте жеребьёвку" : "";
+    const santa = byId(cur), kid = santa && byId(S.pairs[cur]), frame = $("#m-frame");
+    if (!santa || !kid) { frame.srcdoc = `<p style="color:#fff;font-family:sans-serif;padding:20px">Сначала проведите жеребьёвку.</p>`; return; }
+    const t = ++previewToken;
+    const im = await letterImages();
+    if (t !== previewToken) return;
+    const u = b64 => "data:image/png;base64," + b64;
+    frame.srcdoc = buildEmail({ santa, event: S.event, heroSrc: u(im.hero), link: "#",
+      icons: { budget: u(im.budget), date: u(im.date), place: u(im.place) } }).html;
+    frame.onload = () => { try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 8 + "px"; } catch (e) {} };
+  }
+
+
+
+  async function sendAll() {
+    const targets = active().filter(p => !p.sent && S.pairs[p.id]);
+    const out = $("#m-results"); out.innerHTML = "";
+    $("#m-send").disabled = true;
+    await call("apiAdminLayout", A, { groups: S.groups.map(g => ({ id: g.id, name: g.name, members: g.members })), pairs: S.pairs });
+    for (const p of targets) {
+      const li = document.createElement("li"); li.textContent = `… ${p.name}`; out.append(li);
+      try { const r = await call("apiAdminSend", A, p.id, await letterImages(), null); li.className = "ok"; li.textContent = `✓ ${p.name}`; S.quota = r.quota; }
+      catch (e) { li.className = "err"; li.textContent = `✗ ${p.name} — ${e.message}`; }
+    }
+    await reload();
+  }
+
+  // ---------- events ----------
+  $("nav.steps").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    step = +b.dataset.step;
+    if (step >= 2 && !S.groups.length && active().length) {
+      const groups = autoGroups(active().map(p => p.id), +$("#g-n").value || 1);
+      nextG = groups.length + 1; setLayout({ groups, pairs: {} });
+    } else render();
+  });
+
+  $("#add").addEventListener("submit", async e => {
+    e.preventDefault();
+    const name = $("#p-name").value.trim(), email = $("#p-mail").value.trim(), wish = $("#p-wish").value.trim();
+    if (!name || !EM.test(email)) { toast("Нужны имя и корректная почта", true); return; }
+    await busy(e.target.querySelector("button"), () => call("apiAdminAdd", A, { name, email, wish }));
+    e.target.reset(); $("#p-name").focus(); await reload();
+  });
+
+  document.addEventListener("input", e => {
+    const t = e.target;
+    if (t.dataset.ev) { S = { ...S, event: { ...S.event, [t.dataset.ev]: t.value } }; saveSettings(); }
+    if (t.id === "domains") saveSettings();
+  });
+
+  document.addEventListener("click", async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.id === "copy-reg") { $("#reg-link").select(); try { await navigator.clipboard.writeText(S.url); } catch (x) { document.execCommand("copy"); } toast("Ссылка скопирована"); }
+    if (t.id === "reg-toggle") {
+      const want = !S.regOpen;
+      try { await call("apiAdminSettings", A, { event: S.event, domains: $("#domains").value, regOpen: want }); S = { ...S, regOpen: want }; renderPeople(); }
+      catch (x) { toast(x.message, true); }
+    }
+    if (t.dataset.link) {
+      const p = byId(+t.dataset.link);
+      try { await navigator.clipboard.writeText(p.link); toast(`Личная ссылка ${p.name} скопирована — отправь только ему/ей`); }
+      catch (x) { prompt("Личная ссылка (отправь только этому человеку):", p.link); }
+    }
+    if (t.dataset.del) {
+      const p = byId(+t.dataset.del);
+      if (p.sent && !confirm(`${p.name} уже получил(а) письмо. Всё равно удалить?`)) return;
+      await busy(t, () => call("apiAdminDelete", A, p.id));
+      await reload(); saveLayout();
+    }
+    if (t.id === "g-auto") {
+      if (S.people.some(p => p.sent)) { toast("Письма уже ушли — перераздача групп запутает людей", true); return; }
+      const groups = autoGroups(active().map(p => p.id), +$("#g-n").value || 1); nextG = groups.length + 1; setLayout({ groups, pairs: {} });
+    }
+    if (t.id === "g-add") { setLayout({ groups: [...S.groups, { id: nextG, name: `Группа ${nextG}`, members: [] }] }); nextG++; }
+    if (t.dataset.gdel) setLayout({ groups: S.groups.filter(g => g.id !== +t.dataset.gdel) });
+    if (t.id === "d-all") setLayout({ pairs: redraw(S.groups) });
+    if (t.dataset.reshuffle) { const g = S.groups.find(x => x.id === +t.dataset.reshuffle); setLayout({ pairs: { ...S.pairs, ...drawGroup(g.members) } }); }
+    if (t.id === "m-test-send") {
+      const to = $("#m-test").value.trim(), id = +$("#m-who").value;
+      if (!EM.test(to)) { toast("Введите адрес для теста", true); $("#m-test").focus(); return; }
+      await call("apiAdminLayout", A, { groups: S.groups.map(g => ({ id: g.id, name: g.name, members: g.members })), pairs: S.pairs });
+      await busy(t, async () => { const r = await call("apiAdminSend", A, id, await letterImages(), to); S.quota = r.quota; });
+      toast("Тестовое письмо отправлено на " + to); renderMail();
+    }
+    if (t.id === "m-send") {
+      const n = active().filter(p => !p.sent && S.pairs[p.id]).length;
+      if (!n) { toast("Всем уже отправлено"); return; }
+      $("#m-confirm-text").textContent = `Отправить ${n} писем? После этого их пары заблокируются, а регистрация закроется.`;
+      $("#m-confirm").hidden = false; $("#m-yes").focus();
+    }
+    if (t.id === "m-no") $("#m-confirm").hidden = true;
+    if (t.id === "invite-all") {
+      const n = S.people.filter(p => !p.invited && !p.sent).length;
+      if (!n) { toast("Все уже приглашены"); return; }
+      $("#inv-text").textContent = "Отправить приглашения: " + n + "? Каждый получит свою личную ссылку.";
+      $("#inv-confirm").hidden = false; $("#inv-yes").focus();
+    }
+    if (t.id === "inv-no") $("#inv-confirm").hidden = true;
+    if (t.id === "inv-yes") {
+      $("#inv-confirm").hidden = true;
+      const out = $("#inv-results"); out.innerHTML = "";
+      for (const p of S.people.filter(p => !p.invited && !p.sent)) {
+        const li = document.createElement("li"); li.textContent = "… " + p.name; out.append(li);
+        try { await call("apiAdminInvite", A, p.id); li.className = "ok"; li.textContent = "✓ " + p.name; }
+        catch (x) { li.className = "err"; li.textContent = "✗ " + p.name + " — " + x.message; }
+      }
+      await reload();
+    }
+    if (t.id === "m-yes") { $("#m-confirm").hidden = true; await sendAll(); }
+  });
+
+  document.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset.move) moveTo(+t.dataset.move, +t.value);
+    if (t.dataset.santa) setLayout({ pairs: { ...S.pairs, [+t.dataset.santa]: +t.value } });
+    if (t.dataset.gname) { S = { ...S, groups: S.groups.map(g => g.id === +t.dataset.gname ? { ...g, name: t.value.trim() || g.name } : g) }; saveLayout(); }
+    if (t.id === "m-who") renderMail();
+  });
+
+  document.addEventListener("dragstart", e => { const c = e.target.closest?.(".chip"); if (c) e.dataTransfer.setData("text/plain", c.dataset.pid); });
+  document.addEventListener("dragover", e => { const g = e.target.closest?.(".group[data-g]"); if (g && +g.dataset.g) { e.preventDefault(); g.classList.add("drop"); } });
+  document.addEventListener("dragleave", e => { const g = e.target.closest?.(".group"); if (g) g.classList.remove("drop"); });
+  document.addEventListener("drop", e => {
+    const g = e.target.closest?.(".group[data-g]"); if (!g || !+g.dataset.g) return;
+    e.preventDefault(); moveTo(+e.dataTransfer.getData("text/plain"), +g.dataset.g);
+  });
+
+  reload().catch(e => { document.querySelector("main").innerHTML = `<section class="win"><h2>Нет доступа</h2><p>${esc(e.message)}</p></section>`; });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<script>
+  (() => { const q = new URLSearchParams(location.search);
+    if (q.get("p")) location.replace("me.html" + location.search);
+    else if (q.get("admin")) location.replace("admin.html" + location.search); })();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тайный Санта by MR</title>
+<link rel="stylesheet" href="theme.css">
+<script src="lib.js"></script>
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  textarea{font-family:inherit;font-size:17px;color:var(--ink);background:var(--snow);border:0;border-radius:6px;padding:9px 12px;width:100%;
+    box-shadow:0 0 0 3px var(--ink),inset 3px 3px 0 #c9d2ea;resize:vertical}
+  .stack>*+*{margin-top:14px}
+  .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+  .chat{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:10px;background:rgba(13,11,46,.45);border-radius:8px;box-shadow:inset 0 0 0 2px var(--ink)}
+  .bubble{max-width:82%;padding:8px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word;box-shadow:0 0 0 2px var(--ink)}
+  .bubble.theirs{align-self:flex-start;background:#2f45b8}
+  .bubble.mine{align-self:flex-end;background:var(--gold);color:var(--ink)}
+  .bubble small{display:block;font-size:12px;opacity:.7;margin-top:2px}
+  .chat-empty{color:var(--muted);font-size:15px;text-align:center;padding:16px}
+  .send-row{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:10px;align-items:end}
+  .hero-img{display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:6px;box-shadow:0 0 0 3px var(--ink)}
+  .pill{display:inline-block;font-size:14px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--ink);color:var(--gold)}
+  .pill.ok{color:var(--ok)}
+  .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;padding:10px 18px;border-radius:8px;font-weight:700;
+    background:var(--ink);color:#fff;box-shadow:0 0 0 3px var(--gold);max-width:92vw}
+  .toast.err{box-shadow:0 0 0 3px var(--red)}
+  .honey{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+  .big-elf{width:72px;height:78px;image-rendering:pixelated;background:linear-gradient(180deg,#6a4fae,#3a2d8c);border-radius:8px;box-shadow:0 0 0 3px var(--ink)}
+  .hello{display:flex;gap:16px;align-items:center}
+  .loading{text-align:center;color:var(--muted);padding:30px}
+  .scene-tip{position:fixed;right:16px;bottom:16px;z-index:5;font-size:14px;padding:4px 10px;border-radius:6px;background:rgba(13,11,46,.7);color:var(--muted);transition:opacity .6s;pointer-events:none}
+  .scene-tip.gone{opacity:0}
+  .win{cursor:auto} .win *{cursor:inherit} .win button,.win a,.win summary,.win select{cursor:pointer} .win input,.win textarea{cursor:text}
+</style>
+<script>
+  // Shared helpers for all pages (no secrets here).
+  const $ = s => document.querySelector(s);
+  // On GitHub Pages (window.SANTA_API set) — anonymous JSON API, no Google cookies; inside Apps Script — google.script.run.
+  const call = (fn, ...args) => window.SANTA_API
+    ? fetch(window.SANTA_API, { method: "POST", credentials: "omit", redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn, args }) })
+        .then(r => r.json(), () => { throw new Error("Нет связи с сервером. Проверь интернет и обнови страницу."); })
+        .then(r => { if (!r || !r.ok) throw new Error((r && r.error) || "Ошибка сервера"); return r.result; })
+    : new Promise((ok, fail) =>
+        google.script.run.withSuccessHandler(ok)
+          .withFailureHandler(e => fail(new Error((e && e.message) || "Ошибка связи с сервером")))[fn](...args));
+  function toast(msg, isErr) {
+    const t = document.createElement("div");
+    t.className = "toast" + (isErr ? " err" : ""); t.setAttribute("role", isErr ? "alert" : "status"); t.textContent = msg;
+    document.body.append(t); setTimeout(() => t.remove(), isErr ? 6000 : 3000);
+  }
+  async function busy(btn, fn) {
+    const label = btn.textContent; btn.disabled = true; btn.textContent = "…";
+    try { return await fn(); } catch (e) { toast(e.message, true); throw e; }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+  let SCENE = null;
+  function startScene() {
+    const cv = $("#scene");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    SCENE = createPanorama(cv, { animate: !still });
+    if (still) return SCENE;
+    // Snowballs: click anywhere that is not a window/control — the world is behind the page.
+    const INTERACTIVE = "button, a, input, textarea, select, label, summary, details, .win, .toast, iframe, canvas:not(.scene)";
+    document.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || e.target.closest(INTERACTIVE)) return;
+      const p = SCENE.toLogical(e.clientX, e.clientY); throwSnowball(SCENE, p.x, p.y); blip(220, 0.05);
+    });
+    document.documentElement.style.cursor = "crosshair";
+    onKonami(() => { fireworksMR(SCENE); window.scrollTo({ top: 0, behavior: "smooth" }); for (let i = 0; i < 6; i++) setTimeout(() => blip(500 + i * 120, 0.08), i * 90); });
+    const tip = document.createElement("div"); tip.className = "scene-tip"; tip.textContent = "кликни мимо окошек — кинь снежок ❄";
+    document.body.append(tip); setTimeout(() => tip.classList.add("gone"), 6000);
+    return SCENE;
+  }
+  // 8-bit "blip" (WebAudio square wave). Muted via localStorage "santa-mute".
+  let AC = null;
+  function blip(freq = 660, dur = 0.03) {
+    if (localStorage.getItem("santa-mute") === "1") return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = "square"; o.frequency.value = freq; g.gain.value = 0.025;
+      o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+    } catch (e) { /* audio unavailable */ }
+  }
+  /** Types text letter by letter into el (RPG style). Resolves when done. */
+  function typeText(el, text, speed = 32) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = text; return Promise.resolve(); }
+    return new Promise(res => {
+      let i = 0; el.textContent = "";
+      const step = () => { el.textContent = text.slice(0, ++i); if (i % 2 && text[i - 1] !== " ") blip(520 + (i % 5) * 40, 0.02); i < text.length ? setTimeout(step, speed) : res(); };
+      step();
+    });
+  }
+  function renderChat(box, msgs, emptyText) {
+    box.innerHTML = "";
+    if (!msgs.length) { const e = document.createElement("div"); e.className = "chat-empty"; e.textContent = emptyText; box.append(e); return; }
+    for (const m of msgs) {
+      const b = document.createElement("div"); b.className = "bubble " + (m.mine ? "mine" : "theirs");
+      b.textContent = m.text;
+      const s = document.createElement("small"); s.textContent = (m.mine ? "ты · " : "") + m.ts; b.append(s);
+      box.append(b);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  function bigElf(name) {
+    const c = document.createElement("canvas"); c.width = ELF_W + 4; c.height = ELF_H + 2; c.className = "big-elf"; c.setAttribute("aria-hidden", "true");
+    drawElf(c.getContext("2d"), name, 2, 1); return c;
+  }
+</script>
+
+</head>
+<body>
+<header class="hero full start"><canvas class="scene" id="scene" aria-hidden="true"></canvas>
+  <div class="title"><h1>Тайный Санта <span class="by">by MR</span></h1><p>новогодний обмен подарками · 2027</p></div></header>
+<main style="max-width:760px" id="start">
+  <section class="win" id="denied" hidden>
+    <h2>Нет доступа</h2>
+    <p>Админка открывается только под Google-аккаунтом организатора. Если ты участник — открой ссылку из письма.</p>
+  </section>
+
+  <section class="win" id="login-win">
+    <h2>Войти</h2>
+    <p style="margin-top:0">Введи свою почту — пришлём личную ссылку на твою страницу. Пароль не нужен.</p>
+    <form id="login" class="stack" novalidate>
+      <div><label for="l-email">Почта</label><input id="l-email" type="email" autocomplete="email" maxlength="200" required></div>
+      <p class="err" id="l-err" role="alert"></p>
+      <button class="btn green" type="submit">Прислать ссылку</button>
+    </form>
+    <p class="ok" id="l-done" role="status" hidden></p>
+  </section>
+
+  <section class="win" id="form-win" hidden>
+    <h2>Хочу участвовать</h2>
+    <form id="reg" class="stack" novalidate>
+      <div><label for="r-name">Имя и фамилия</label><input id="r-name" name="name" autocomplete="name" maxlength="80" required></div>
+      <div><label for="r-email">Почта</label><input id="r-email" name="email" type="email" autocomplete="email" maxlength="200" required>
+        <p class="hint">Сюда придёт ссылка для подтверждения, а потом — имя подопечного.</p></div>
+      <div><label for="r-wish">Пожелание к подарку (можно позже)</label><textarea id="r-wish" name="wish" rows="2" maxlength="300" placeholder="например: люблю чай, настолки, всё с котиками"></textarea></div>
+      <div><label for="r-avoid">Что точно не дарить (можно позже)</label><input id="r-avoid" name="avoid" maxlength="200" placeholder="например: сладкое, носки"></div>
+      <div class="honey" aria-hidden="true"><label for="r-web">Не заполняйте</label><input id="r-web" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="err" id="r-err" role="alert"></p>
+      <button class="btn" type="submit">Зарегистрироваться</button>
+    </form>
+  </section>
+
+  <section class="win" id="done-win" hidden>
+    <div class="hello"><span id="done-elf"></span><div><h2 style="margin:0">Почти готово!</h2><p id="done-msg" style="margin:6px 0 0"></p></div></div>
+  </section>
+
+  <section class="win sub">
+    <h3 style="color:var(--gold)">Как это работает</h3>
+    <ol style="margin:8px 0 0;padding-left:22px">
+      <li>По личной ссылке из письма пишешь пожелание — его увидит только твой Санта.</li>
+      <li>В назначенный день проходит жеребьёвка — приходит письмо с подопечным.</li>
+      <li>На своей странице можно анонимно переписываться с подопечным и своим Сантой.</li>
+      <li>По желанию можно отметить «подарок получен» и анонимно сказать Санте спасибо.</li>
+    </ol>
+    <p class="hint">Список участников и пары видит только организатор.</p>
+  </section>
+</main>
+<footer class="foot">Тайный Санта <b>by MR</b> · 2027</footer>
+<script>
+  window.SANTA_API = "https://script.google.com/macros/s/AKfycbzhefGh-r8iBghGC3GmapenunqToCmoebw6iBLfMLLClrAEBLBECjSasu3y_Y3DEue1Ag/exec";
+  window.__BOOT = (() => { const q = new URLSearchParams(location.search);
+    return { a: (q.get("admin") || "").slice(0, 64), p: (q.get("p") || "").slice(0, 64), denied: false,
+      url: location.origin + location.pathname.replace(/[^/]*$/, "") }; })();
+</script>
+<script>
+(() => {
+  startScene();
+  if (window.__BOOT.denied) { $("#denied").hidden = false; $("#login-win").hidden = true; return; }
+  const EM = /^[^\s@<>"',;()\[\]\\]+@[^\s@<>"',;()\[\]\\]+\.[^\s@<>"',;()\[\]\\]+$/;
+  call("apiPublicInfo").then(i => { $("#form-win").hidden = !i.regOpen; }).catch(() => {});
+
+  $("#login").addEventListener("submit", async e => {
+    e.preventDefault();
+    const email = $("#l-email").value.trim(), err = $("#l-err");
+    if (!EM.test(email)) { err.textContent = "Почта выглядит неправильно"; $("#l-email").focus(); return; }
+    err.textContent = "";
+    try {
+      const r = await busy(e.target.querySelector("button"), () => call("apiLogin", email));
+      e.target.hidden = true; $("#l-done").hidden = false; $("#l-done").textContent = r.message;
+    } catch (x) { err.textContent = x.message; }
+  });
+
+  $("#reg").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target)), err = $("#r-err");
+    if (!f.name.trim()) { err.textContent = "Введите имя"; $("#r-name").focus(); return; }
+    if (!EM.test(f.email.trim())) { err.textContent = "Почта выглядит неправильно"; $("#r-email").focus(); return; }
+    err.textContent = "";
+    try {
+      const r = await busy(e.target.querySelector("button"), () => call("apiRegister", f));
+      $("#form-win").hidden = true; $("#login-win").hidden = true; $("#done-win").hidden = false;
+      $("#done-elf").append(bigElf(f.name.trim())); $("#done-msg").textContent = r.message;
+    } catch (x) { err.textContent = x.message; }
+  });
+})();
+</script>
+</body>
+</html>
