@@ -233,7 +233,13 @@
 
   async function load(first) {
     try { data = await call("apiMe", T); }
-    catch (e) { if (first) { $("#loading").hidden = true; $("#bad").hidden = false; } return; }
+    catch (e) {
+      if (first) {
+        $("#loading").hidden = true; $("#bad").hidden = false;
+        if (/заверш/i.test(e.message)) { $("#bad h2").textContent = "Игра завершена"; $("#bad p").textContent = e.message; }
+      }
+      return;
+    }
     first ? renderAll() : renderChats();
   }
 

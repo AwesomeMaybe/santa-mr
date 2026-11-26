@@ -198,6 +198,7 @@
       <tbody id="people"></tbody>
     </table>
     <p class="hint" id="count"></p>
+    <p class="hint" id="shutdown"></p>
     <p class="hint">Дальше: <b>Группы</b> → <b>Жеребьёвка</b> → <b>Рассылка</b>. Пожелания люди напишут сами по ссылке из письма.</p>
   </section>
 
@@ -329,6 +330,8 @@
       tr.firstChild.append(whoCell(p.name)); tb.append(tr);
     });
     const pend = S.people.filter(p => p.status === "pending").length;
+    $("#shutdown").textContent = S.closed ? "⛔ Игра завершена: участникам сервис закрыт (" + S.shutdownAt + ")." : "Автоотключение для участников: " + new Date(S.shutdownAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) + " (МСК).";
+    $("#shutdown").textContent += " Админка и весь сервис выключатся: " + new Date(S.adminShutdownAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) + " (МСК).";
     $("#count").textContent = `Участников: ${S.people.length}` + (pend ? `, из них не подтвердили почту: ${pend} (в жеребьёвку не попадут)` : "") + ".";
   }
 
