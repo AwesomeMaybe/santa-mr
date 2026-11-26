@@ -376,8 +376,13 @@
   }
 
   function renderDraw() {
-    if (!Object.keys(S.pairs).length && S.groups.length) setLayout({ pairs: redraw(S.groups) });
+    // Auto-draw once when there are people but no pairs. No re-render here (avoids an endless render loop).
+    if (!Object.keys(S.pairs).length && S.groups.some(g => g.members.length > 1)) {
+      const pairs = redraw(S.groups);
+      if (Object.keys(pairs).length) { S = { ...S, pairs }; saveLayout(); }
+    }
     const box = $("#draw"); box.innerHTML = "";
+    if (!active().length) box.innerHTML = `<p class="hint">Пока некого распределять — добавь участников на первой вкладке.</p>`;
     S.groups.filter(g => g.members.length).forEach(g => {
       const locked = g.members.some(id => byId(id)?.sent);
       const el = document.createElement("div"); el.className = "win sub group";
