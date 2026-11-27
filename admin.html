@@ -339,7 +339,7 @@
       <button class="btn green" type="submit">+ Добавить</button>
     </form>
     <table class="people" aria-label="Участники">
-      <thead><tr><th>Кто</th><th>Почта</th><th>Пожелание</th><th>Статус</th><th><span class="sr">Действия</span></th></tr></thead>
+      <thead><tr><th>Кто</th><th>Почта</th><th>Пожелание</th><th>Статус</th><th>Заходил(а)</th><th><span class="sr">Действия</span></th></tr></thead>
       <tbody id="people"></tbody>
     </table>
     <p class="hint" id="count"></p>
@@ -459,6 +459,16 @@
     ({ 1: renderPeople, 2: renderGroups, 3: renderDraw, 4: renderMail })[step]();
   }
   const statusOf = p => p.received ? "подарок получен" : p.opened ? "открыл подарок" : p.sent ? "письмо ушло" : p.status === "pending" ? "не подтвердил почту" : "ждёт письма";
+  // "yyyy-MM-dd HH:mm" (Moscow) → "сегодня 14:05" / "вчера 09:12" / "25.11 18:40"
+  function seenText(s) {
+    const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(s || "");
+    if (!m) return "—";
+    const day = d => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Moscow" });
+    const now = new Date(), today = day(now), yest = day(new Date(now.getTime() - 864e5));
+    if (m[1] === today) return "сегодня " + m[2];
+    if (m[1] === yest) return "вчера " + m[2];
+    return m[1].slice(8, 10) + "." + m[1].slice(5, 7) + " " + m[2];
+  }
   function whoCell(name) { const d = document.createElement("div"); d.className = "who"; d.append(avatar(name)); d.insertAdjacentHTML("beforeend", `<span>${esc(name)}</span>`); return d; }
 
   function renderPeople() {
@@ -469,7 +479,8 @@
     S.people.forEach(p => {
       const tr = document.createElement("tr");
       tr.innerHTML = `<td></td><td>${esc(p.email)}</td><td>${esc(p.wish || "—")}${p.avoid ? `<br><small style="color:#ff9aa5">не дарить: ${esc(p.avoid)}</small>` : ""}</td>
-        <td><span class="pill ${p.status === "pending" ? "" : "ok"}">${statusOf(p)}</span></td>
+        <td><span class="pill ${p.status === "pending" ? "" : "ok"}">${statusOf(p)}</span>${p.openedAt ? `<br><small style="color:var(--muted)">открыл ${esc(seenText(p.openedAt))}</small>` : ""}</td>
+        <td style="white-space:nowrap">${esc(seenText(p.seenAt))}</td>
         <td style="white-space:nowrap"><button class="btn ghost small" data-link="${p.id}">Ссылка</button>
           <button class="btn ghost small" data-del="${p.id}" aria-label="Удалить ${esc(p.name)}">✕</button></td>`;
       tr.firstChild.append(whoCell(p.name)); tb.append(tr);
