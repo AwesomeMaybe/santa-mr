@@ -663,6 +663,73 @@ function onKonami(cb) {
 }
 
 // =====================================================================
+// FINALE: the organizer himself — little guy in a Santa hat (secret ending)
+// =====================================================================
+const BUILDER = [
+  "........OOOOOO........",
+  "......OOHHHHHHOO......",
+  ".....OHHHHHHHHHHO.....",
+  "....OHHHHHHHHHHHhO....",
+  "....OHHHHHHHHHHHhO....",
+  "..OWWWWWWWWWWWWWWWWO..",
+  "..OWWWWWWWWWWWWWWwwO..",
+  "...OAASSSSSSSSSSAAO...",
+  "...OASSSSSSSSSSSSAO...",
+  "...OSSSSSSSSSSSSSsO...",
+  "...OSSSSSSSSSSSSSsO...",
+  "...OSSSSSSSSSSSSSsO...",
+  "...OSSSSSSSSSSSSSsO...",
+  "....OSSSSSSSSSSSsO....",
+  ".....OOSSSSSSSSOO.....",
+  "....OJJJJJJJJJJJJO....",
+  "...OJJWJJJJJJWJJJjO...",
+  "...OJJJJJWJJJJJJWjO...",
+  "...OWWWWWWWWWWWWWWO...",
+  "...OJJJWJJJJJJWJJjO...",
+  "...OJWJJJJJWJJJJJjO...",
+  "...OPPPPPPPPPPPPPPO...",
+  "....OPPPPPPPPPPPPO...."
+];
+const BPAL = { O: "#1b1030", H: "#e23b4a", h: "#a3202f", W: "#ffffff", w: "#c9d4f5", A: "#4a2a18", S: "#ffd9b8", s: "#eab08a", J: "#2fa36b", j: "#1c6b45",
+  G: "#ffd23f", P: "#3a4f8e", K: "#5a341c", E: "#1b1030", M: "#8e1426", C: "#ff9aa5", T: "#7fd8ff", R: "#ff4d5e", L: "#ffc2ca" };
+const HEART = [".OO.OO.", "ORLORRO", "ORRRRRO", ".ORRRO.", "..ORO..", "...O..."];
+const BUILDER_W = 30, BUILDER_H = 40;
+
+/**
+ * Draws the builder into a BUILDER_W x BUILDER_H canvas.
+ * pose: walk 0|1|2, mouth "closed"|"open"|"smile", eyes "open"|"blink"|"happy",
+ *       arm "down"|"wave"|"wipe", wave 0|1 (hand swing), tear -1 or 0..6 (drop position), heart -1 or float offset.
+ */
+function drawBuilder(ctx, pose = {}) {
+  const { walk = 0, mouth = "closed", eyes = "open", arm = "down", wave = 0, tear = -1, heart = -1 } = pose;
+  const ox = 4, oy = 10 - (walk ? 1 : 0);
+  const P = (x, y, w, h, c) => { ctx.fillStyle = BPAL[c] || c; ctx.fillRect(ox + x, oy + y, w, h); };
+  ctx.clearRect(0, 0, BUILDER_W, BUILDER_H);
+  // legs (boots) under the body
+  const leg = (x, y) => { P(x - 1, y, 6, 5, "O"); P(x, y, 4, 2, "P"); P(x, y + 2, 4, 2, "K"); };
+  if (walk === 1) { leg(5, 22); leg(12, 24); } else if (walk === 2) { leg(6, 24); leg(13, 22); } else { leg(6, 23); leg(12, 23); }
+  BUILDER.forEach((row, y) => [...row].forEach((ch, x) => { if (BPAL[ch]) P(x, y, 1, 1, ch); }));
+  P(15, 0, 5, 5, "O"); P(16, 1, 3, 3, "W"); // hat pom-pom
+  // arms
+  const armDown = x => { P(x - 1, 15, 4, 7, "O"); P(x, 16, 2, 3, "J"); P(x, 19, 2, 2, "S"); };
+  if (arm === "wipe") { P(1, 13, 4, 6, "O"); P(2, 14, 2, 4, "J"); P(3, 10, 5, 4, "O"); P(4, 11, 3, 2, "S"); }
+  else armDown(1);
+  if (arm === "wave") { const x = 19 + wave; P(x - 1, 7, 4, 9, "O"); P(x, 10, 2, 5, "J"); P(x, 8, 2, 2, "S"); }
+  else armDown(19);
+  // face
+  if (eyes === "blink") { P(7, 10, 2, 1, "E"); P(13, 10, 2, 1, "E"); }
+  else if (eyes === "happy") { for (const x of [7, 13]) { P(x, 10, 1, 1, "E"); P(x + 1, 9, 1, 1, "E"); P(x + 2, 10, 1, 1, "E"); } }
+  else { P(7, 9, 2, 2, "E"); P(13, 9, 2, 2, "E"); P(7, 9, 1, 1, "W"); P(13, 9, 1, 1, "W"); }
+  if (arm !== "wipe") P(5, 11, 2, 1, "C");
+  P(15, 11, 2, 1, "C");
+  if (mouth === "open") { P(10, 12, 2, 2, "M"); }
+  else if (mouth === "smile") { P(9, 12, 4, 1, "M"); P(8, 11, 1, 1, "M"); P(13, 11, 1, 1, "M"); }
+  else P(10, 12, 2, 1, "M");
+  if (tear >= 0 && tear < 7) { P(15, 11 + tear, 1, 2, "T"); }
+  if (heart >= 0) HEART.forEach((row, y) => [...row].forEach((ch, x) => { if (BPAL[ch]) P(8 + x, -9 + y - Math.round(heart), 1, 1, ch); }));
+}
+
+// =====================================================================
 // GIFT: mystery hero for the email and the interactive unwrap on the page
 // =====================================================================
 const Q_MARK = ["01110", "10001", "00001", "00110", "00100", "00000", "00100"];

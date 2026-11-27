@@ -11,6 +11,9 @@
 *{box-sizing:border-box}
 html{background:var(--deep)}
 html,body{margin:0;color:var(--snow);font-family:"Pixelify Sans",Verdana,sans-serif;font-size:18px;line-height:1.5}
+/* Long words/links must wrap instead of stretching windows, grids and tables
+   (unlike break-word, "anywhere" also shrinks min-content, so grid/table columns stop growing) */
+body{overflow-wrap:anywhere}
 h1,h2,h3{font-weight:700;margin:0;letter-spacing:.5px}
 h1{font-size:40px;line-height:1.1}
 h2{font-size:24px;margin-bottom:16px;color:var(--gold);text-shadow:2px 2px 0 var(--ink)}

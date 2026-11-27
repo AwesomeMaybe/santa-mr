@@ -39,6 +39,19 @@
   .loading{text-align:center;color:var(--muted);padding:30px}
   .scene-tip{position:fixed;right:16px;bottom:16px;z-index:5;font-size:14px;padding:4px 10px;border-radius:6px;background:rgba(13,11,46,.7);color:var(--muted);transition:opacity .6s;pointer-events:none}
   .scene-tip.gone{opacity:0}
+  /* Secret ending (Konami): the UI fades out, a little builder walks in and speaks */
+  main,.hero .title,.foot{transition:opacity .9s}
+  body.finale-on main,body.finale-on .hero .title,body.finale-on .foot,body.finale-on .scene-tip,body.finale-on .toast{opacity:0;pointer-events:none}
+  .finale{position:fixed;inset:0;z-index:20;cursor:pointer;outline:none;--man:min(44vh,380px)}
+  .finale canvas{position:absolute;left:0;bottom:4vh;height:var(--man);width:calc(var(--man) * .75);image-rendering:pixelated;will-change:transform}
+  .finale .say{position:absolute;left:50%;bottom:calc(4vh + var(--man) + 14px);transform:translateX(-50%);width:min(720px,92vw);margin:0;
+    opacity:0;transition:opacity .5s}
+  .finale .say.show{opacity:1}
+  .finale .say b{display:block;color:var(--gold);font-size:15px;letter-spacing:1px;margin-bottom:6px}
+  .finale .say .txt{font-size:clamp(19px,2.2vw,24px);min-height:3em}
+  .finale .say .next{position:absolute;right:16px;bottom:10px;width:12px;height:12px;background:var(--gold);clip-path:polygon(0 0,100% 0,50% 100%);animation:blink 1s steps(2) infinite}
+  .finale .skip{position:absolute;right:16px;top:16px;font-size:14px;color:var(--muted);background:rgba(13,11,46,.7);padding:4px 10px;border-radius:6px}
+  @keyframes blink{50%{opacity:0}}
   .win{cursor:auto} .win *{cursor:inherit} .win button,.win a,.win summary,.win select{cursor:pointer} .win input,.win textarea{cursor:text}
 </style>
 <script>
@@ -70,13 +83,13 @@
     SCENE = createPanorama(cv, { animate: !still });
     if (still) return SCENE;
     // Snowballs: click anywhere that is not a window/control — the world is behind the page.
-    const INTERACTIVE = "button, a, input, textarea, select, label, summary, details, .win, .toast, iframe, canvas:not(.scene)";
+    const INTERACTIVE = "button, a, input, textarea, select, label, summary, details, .win, .toast, .finale, iframe, canvas:not(.scene)";
     document.addEventListener("pointerdown", e => {
       if (e.button !== 0 || e.target.closest(INTERACTIVE)) return;
       const p = SCENE.toLogical(e.clientX, e.clientY); throwSnowball(SCENE, p.x, p.y); blip(220, 0.05);
     });
     document.documentElement.style.cursor = "crosshair";
-    onKonami(() => { fireworksMR(SCENE); window.scrollTo({ top: 0, behavior: "smooth" }); for (let i = 0; i < 6; i++) setTimeout(() => blip(500 + i * 120, 0.08), i * 90); });
+    onKonami(finale);
     const tip = document.createElement("div"); tip.className = "scene-tip"; tip.textContent = "кликни мимо окошек — кинь снежок ❄";
     document.body.append(tip); setTimeout(() => tip.classList.add("gone"), 6000);
     return SCENE;
@@ -101,6 +114,132 @@
       step();
     });
   }
+  // ---------- Secret ending: the organizer himself thanks his team ----------
+  // Each line: text + pose for the little organizer while/after it is said.
+  const FINALE = [
+    { who: "???", text: "Тсс… Все окошки закрылись? Вот и хорошо. Значит, можно выйти." },
+    { text: "Да, это я. Тот, кто затеял всю эту историю с Тайным Сантой." },
+    { text: "Если честно, подарки тут ни при чём. Мне просто давно хотелось сказать вам спасибо — так, чтобы вы улыбнулись." },
+    { text: "Весь год я смотрел на вас и видел то, чего вы сами за собой не замечаете." },
+    { text: "Как вы задерживались допоздна, чтобы у соседа всё получилось. Как говорили «давай помогу», когда своих дел было выше крыши." },
+    { text: "Как спорили до хрипоты — а потом всё равно шли обедать вместе. Как радовались чужим победам громче, чем своим." },
+    { text: "Говорят, работа — это задачи и сроки. А для меня работа — это вы. Ваше «ты как?», чай на двоих, шутка в тяжёлый понедельник." },
+    { text: "Год был непростым. Но каждый раз, когда кто-то оступался, рядом сразу оказывались руки, которые поднимали.", tear: true },
+    { text: "Ой… Нет-нет, я не плачу. Это снежинка в глаз попала.", wipe: true },
+    { text: "Подарки под ёлкой могут быть совсем маленькими. Самый большой у нас уже есть — мы друг у друга." },
+    { text: "Спасибо, что вы такие. Мне очень повезло работать именно с вами." },
+    { text: "С Новым годом, моя любимая команда. Я вас очень люблю.", end: true }
+  ];
+  const WHO = "Организатор"; // how the speaker is signed in the dialog box
+
+  // Gentle music box (original arpeggio, triangle wave). Returns stop().
+  function musicBox() {
+    if (localStorage.getItem("santa-mute") === "1") return () => {};
+    try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume && AC.resume(); } catch (e) { return () => {}; }
+    const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+    const bars = [[60, 67, 72, 76, 72, 67], [57, 64, 69, 72, 69, 64], [53, 60, 65, 69, 72, 69], [55, 62, 67, 71, 74, 71]];
+    const notes = bars.flat(), step = 0.42;
+    let i = 0, next = AC.currentTime + 0.1, stopped = false;
+    const tick = () => {
+      while (!stopped && next < AC.currentTime + 0.5) {
+        const o = AC.createOscillator(), g = AC.createGain();
+        o.type = "triangle"; o.frequency.value = hz(notes[i % notes.length] + 12);
+        g.gain.setValueAtTime(0.0001, next); g.gain.exponentialRampToValueAtTime(0.05, next + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, next + 1.1);
+        o.connect(g); g.connect(AC.destination); o.start(next); o.stop(next + 1.2);
+        next += step; i++;
+      }
+    };
+    tick(); const id = setInterval(tick, 150);
+    return () => { stopped = true; clearInterval(id); };
+  }
+
+  let FINALE_ON = false;
+  function finale() {
+    if (FINALE_ON) return;
+    FINALE_ON = true;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const back = document.activeElement;
+    document.body.classList.add("finale-on");
+
+    const root = document.createElement("div"); root.className = "finale";
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Секретная концовка"); root.tabIndex = -1;
+    const cv = document.createElement("canvas"); cv.width = BUILDER_W; cv.height = BUILDER_H; cv.setAttribute("aria-hidden", "true");
+    const say = document.createElement("div"); say.className = "win say";
+    const who = document.createElement("b"), txt = document.createElement("div"), nx = document.createElement("span");
+    txt.className = "txt"; txt.setAttribute("aria-live", "polite"); nx.className = "next"; nx.hidden = true;
+    say.append(who, txt, nx);
+    const skip = document.createElement("div"); skip.className = "skip"; skip.textContent = "клик / Enter — дальше · Esc — выйти";
+    root.append(cv, say, skip); document.body.append(root); root.focus();
+    const ctx = cv.getContext("2d");
+    const stopMusic = musicBox();
+
+    const pose = { walk: 0, mouth: "closed", eyes: "open", arm: "down", wave: 0, tear: -1, heart: -1 };
+    let phase = still ? "talk" : "in", x = -cv.getBoundingClientRect().width, line = -1, typed = 0, typing = false, raf = 0, last = 0, t0 = performance.now();
+    const center = () => (innerWidth - cv.getBoundingClientRect().width) / 2;
+    if (still) x = center();
+
+    function nextLine() {
+      line++;
+      if (line >= FINALE.length) { phase = "out"; say.classList.remove("show"); pose.heart = -1; return; }
+      const L = FINALE[line];
+      who.textContent = L.who || WHO; typed = 0; typing = !still; nx.hidden = !still;
+      txt.textContent = still ? L.text : "";
+      pose.arm = L.wipe ? "wipe" : L.end ? "wave" : "down";
+      pose.tear = L.tear || L.wipe ? 0 : -1;
+      pose.eyes = L.end ? "happy" : "open"; pose.mouth = L.end || L.wipe ? "smile" : "closed";
+      if (L.end) { pose.heart = 0; if (SCENE) fireworksMR(SCENE); for (let i = 0; i < 6; i++) setTimeout(() => blip(500 + i * 120, 0.08), i * 90); }
+      say.classList.add("show");
+    }
+    function advance() {
+      if (phase !== "talk") return;
+      if (typing) { typing = false; txt.textContent = FINALE[line].text; nx.hidden = false; return; }
+      nextLine();
+    }
+    function close() {
+      if (!FINALE_ON) return;
+      FINALE_ON = false; cancelAnimationFrame(raf); stopMusic();
+      removeEventListener("keydown", onKey, true);
+      root.remove(); document.body.classList.remove("finale-on");
+      if (back && back.focus) back.focus();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); advance(); }
+    }
+    addEventListener("keydown", onKey, true);
+    root.addEventListener("click", advance);
+
+    function frame(now) {
+      const dt = Math.min(50, now - (last || now)); last = now;
+      const t = now - t0, w = cv.getBoundingClientRect().width, speed = w / 900; // px per ms
+      if (phase === "in") {
+        x += speed * dt; pose.walk = 1 + (Math.floor(t / 160) % 2);
+        if (x >= center()) { x = center(); pose.walk = 0; phase = "talk"; nextLine(); }
+      } else if (phase === "talk") {
+        if (typing) {
+          const L = FINALE[line].text, n = Math.min(L.length, typed + dt / 38);
+          if (Math.floor(n) > Math.floor(typed) && Math.floor(n) % 3 === 0 && L[Math.floor(n) - 1] !== " ") blip(300 + (Math.floor(n) % 4) * 30, 0.025);
+          typed = n; txt.textContent = L.slice(0, Math.floor(typed));
+          if (typed >= L.length) { typing = false; nx.hidden = false; }
+        }
+        const L = FINALE[line] || {};
+        if (!L.end && !L.wipe) pose.mouth = typing && Math.floor(t / 110) % 2 ? "open" : "closed";
+        if (!L.end) pose.eyes = t % 3200 < 130 ? "blink" : "open";
+        if (pose.tear >= 0) pose.tear = Math.floor(t / 160) % 9;
+        if (L.end) { pose.wave = Math.floor(t / 300) % 2; pose.heart = Math.floor(t / 400) % 2; }
+      } else if (phase === "out") {
+        pose.arm = "wave"; pose.wave = Math.floor(t / 300) % 2; pose.eyes = "happy"; pose.mouth = "smile"; pose.tear = -1;
+        x += speed * dt; pose.walk = 1 + (Math.floor(t / 160) % 2);
+        if (still || x > innerWidth) return close();
+      }
+      cv.style.transform = `translateX(${Math.round(x)}px)`;
+      drawBuilder(ctx, pose);
+      raf = requestAnimationFrame(frame);
+    }
+    if (still) nextLine();
+    raf = requestAnimationFrame(frame);
+  }
+
   function renderChat(box, msgs, emptyText) {
     box.innerHTML = "";
     if (!msgs.length) { const e = document.createElement("div"); e.className = "chat-empty"; e.textContent = emptyText; box.append(e); return; }
@@ -137,6 +276,8 @@
   .dlg small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
   .dlg .caret{display:inline-block;width:10px;height:10px;margin-left:4px;background:var(--gold);clip-path:polygon(0 0,100% 0,50% 100%);animation:blink 1s steps(2) infinite}
   @keyframes blink{50%{opacity:0}}
+  #kid-wish,#kid-avoid,#kid-thanks,#recv-done{white-space:pre-line}
+  textarea{max-height:40vh}
   .chat-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   @media (prefers-reduced-motion:reduce){.dlg .caret{animation:none}}
 </style>
